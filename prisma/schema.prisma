@@ -1,0 +1,67 @@
+generator client {
+	provider = "prisma-client-js"
+}
+
+datasource db {
+	provider = "postgresql"
+	url      = env("DATABASE_URL")
+}
+
+/// All authentication happens through the credentials flow, so we persist
+/// email + hashed password alongside lightweight profile metadata.
+model User {
+	id           String         @id @default(cuid())
+	email        String         @unique
+	name         String?
+	passwordHash String
+
+	stakes       Stake[]
+	sessions     WorkSession[]
+
+	createdAt    DateTime       @default(now())
+	updatedAt    DateTime       @updatedAt
+}
+
+/// A stake represents a mock cash commitment tied to a work goal. We store
+/// the amount in cents for currency precision, a goal summary, and an optional
+/// planned duration (in minutes) to capture how long the user intends to work.
+model Stake {
+	id                     String   @id @default(cuid())
+	user                   User     @relation(fields: [userId], references: [id])
+	userId                 String
+	amountCents            Int
+	goal                   String
+	plannedDurationMinutes Int?
+
+	createdAt              DateTime @default(now())
+	updatedAt              DateTime @updatedAt
+
+	sessions               WorkSession[]
+
+	@@index([userId])
+}
+
+/// Work sessions are clock-in / clock-out records associated with a user and
+/// optionally a stake. A session starts in ACTIVE status and flips to COMPLETED
+/// once the user clocks out.
+model WorkSession {
+	id        String         @id @default(cuid())
+	user      User           @relation(fields: [userId], references: [id])
+	userId    String
+	stake     Stake?         @relation(fields: [stakeId], references: [id])
+	stakeId   String?
+	startedAt DateTime       @default(now())
+	endedAt   DateTime?
+	status    SessionStatus  @default(ACTIVE)
+
+	createdAt DateTime       @default(now())
+	updatedAt DateTime       @updatedAt
+
+	@@index([userId])
+	@@index([stakeId])
+}
+
+enum SessionStatus {
+	ACTIVE
+	COMPLETED
+}
