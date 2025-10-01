@@ -1,6 +1,8 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 
+import type { SessionWithUser } from "@/types/session";
+
 import type { Context } from "./context";
 
 const t = initTRPC.context<Context>().create({
@@ -9,6 +11,11 @@ const t = initTRPC.context<Context>().create({
     return shape;
   },
 });
+
+type AuthenticatedContext = {
+  session: SessionWithUser;
+  prisma: Context["prisma"];
+};
 
 /**
  * Factory helper for building routers that share the common context and transformers.
@@ -31,7 +38,7 @@ const enforceUserIsAuthed = t.middleware(({ ctx, next }) => {
     ctx: {
       session: ctx.session,
       prisma: ctx.prisma,
-    },
+    } satisfies AuthenticatedContext,
   });
 });
 
@@ -39,3 +46,5 @@ const enforceUserIsAuthed = t.middleware(({ ctx, next }) => {
  * Procedure helper for endpoints that require an authenticated user.
  */
 export const protectedProcedure = t.procedure.use(enforceUserIsAuthed);
+
+export type { AuthenticatedContext };

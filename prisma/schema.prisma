@@ -1,67 +1,177 @@
 generator client {
-	provider = "prisma-client-js"
+  provider = "prisma-client-js"
 }
 
 datasource db {
-	provider = "postgresql"
-	url      = env("DATABASE_URL")
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 /// All authentication happens through the credentials flow, so we persist
 /// email + hashed password alongside lightweight profile metadata.
 model User {
-	id           String         @id @default(cuid())
-	email        String         @unique
-	name         String?
-	passwordHash String
+  id           String  @id @default(cuid())
+  email        String  @unique
+  name         String?
+  passwordHash String
 
-	stakes       Stake[]
-	sessions     WorkSession[]
+  stakes           Stake[]
+  sessions         WorkSession[]
+  buddyInitiated   BuddyPair[]       @relation("BuddyInitiator")
+  buddyPartnerOf   BuddyPair[]       @relation("BuddyPartner")
+  goalsCreated     Goal[]
+  goalParticipants GoalParticipant[]
+  goalUpdates      GoalUpdate[]
 
-	createdAt    DateTime       @default(now())
-	updatedAt    DateTime       @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// A stake represents a mock cash commitment tied to a work goal. We store
 /// the amount in cents for currency precision, a goal summary, and an optional
 /// planned duration (in minutes) to capture how long the user intends to work.
 model Stake {
-	id                     String   @id @default(cuid())
-	user                   User     @relation(fields: [userId], references: [id])
-	userId                 String
-	amountCents            Int
-	goal                   String
-	plannedDurationMinutes Int?
+  id                     String @id @default(cuid())
+  user                   User   @relation(fields: [userId], references: [id])
+  userId                 String
+  amountCents            Int
+  goal                   String
+  plannedDurationMinutes Int?
 
-	createdAt              DateTime @default(now())
-	updatedAt              DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-	sessions               WorkSession[]
+  sessions    WorkSession[]
+  sharedGoals Goal[]
 
-	@@index([userId])
+  @@index([userId])
 }
 
 /// Work sessions are clock-in / clock-out records associated with a user and
-/// optionally a stake. A session starts in ACTIVE status and flips to COMPLETED
-/// once the user clocks out.
+/// optionally a stake or shared goal. A session starts in ACTIVE status and
+/// flips to COMPLETED once the user clocks out.
 model WorkSession {
-	id        String         @id @default(cuid())
-	user      User           @relation(fields: [userId], references: [id])
-	userId    String
-	stake     Stake?         @relation(fields: [stakeId], references: [id])
-	stakeId   String?
-	startedAt DateTime       @default(now())
-	endedAt   DateTime?
-	status    SessionStatus  @default(ACTIVE)
+  id        String        @id @default(cuid())
+  user      User          @relation(fields: [userId], references: [id])
+  userId    String
+  stake     Stake?        @relation(fields: [stakeId], references: [id])
+  stakeId   String?
+  goal      Goal?         @relation(fields: [goalId], references: [id])
+  goalId    String?
+  startedAt DateTime      @default(now())
+  endedAt   DateTime?
+  status    SessionStatus @default(ACTIVE)
 
-	createdAt DateTime       @default(now())
-	updatedAt DateTime       @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-	@@index([userId])
-	@@index([stakeId])
+  @@index([userId])
+  @@index([stakeId])
+  @@index([goalId])
 }
 
 enum SessionStatus {
-	ACTIVE
-	COMPLETED
+  ACTIVE
+  COMPLETED
+}
+
+/// Tracks the lifecycle of buddy invitations between two users and the
+/// resulting partnership once accepted.
+model BuddyPair {
+  id            String          @id @default(cuid())
+  initiator     User            @relation("BuddyInitiator", fields: [initiatorId], references: [id])
+  initiatorId   String
+  partner       User            @relation("BuddyPartner", fields: [partnerId], references: [id])
+  partnerId     String
+  status        BuddyPairStatus @default(PENDING)
+  establishedAt DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  goals         Goal[]
+
+  @@unique([initiatorId, partnerId], name: "initiator_partner_unique")
+  @@index([partnerId])
+}
+
+/// Shared accountability goal tracked between a buddy pair, optionally linked
+/// to a stake or work sessions.
+model Goal {
+  id           String            @id @default(cuid())
+  pair         BuddyPair         @relation(fields: [pairId], references: [id])
+  pairId       String
+  title        String
+  description  String?
+  status       GoalStatus        @default(PLANNED)
+  dueDate      DateTime?
+  createdBy    User              @relation(fields: [createdById], references: [id])
+  createdById  String
+  stake        Stake?            @relation(fields: [stakeId], references: [id])
+  stakeId      String?
+  kind         GoalKind          @default(SHARED)
+  participants GoalParticipant[]
+  updates      GoalUpdate[]
+  sessions     WorkSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pairId])
+  @@index([createdById])
+  @@index([stakeId])
+}
+
+/// Join table recording users participating in a shared goal along with their
+/// role within that goal.
+model GoalParticipant {
+  id      String   @id @default(cuid())
+  goal    Goal     @relation(fields: [goalId], references: [id])
+  goalId  String
+  user    User     @relation(fields: [userId], references: [id])
+  userId  String
+  role    GoalRole @default(CONTRIBUTOR)
+  personalGoal      String?
+  wagerAmountCents  Int?
+  addedAt DateTime @default(now())
+
+  @@unique([goalId, userId])
+  @@index([userId])
+}
+
+/// Chronological updates attached to a shared goal to capture progress notes
+/// or status transitions entered by participants.
+model GoalUpdate {
+  id         String      @id @default(cuid())
+  goal       Goal        @relation(fields: [goalId], references: [id])
+  goalId     String
+  author     User        @relation(fields: [authorId], references: [id])
+  authorId   String
+  note       String
+  status     GoalStatus?
+  recordedAt DateTime    @default(now())
+
+  @@index([goalId])
+  @@index([authorId])
+}
+
+enum BuddyPairStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum GoalStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  ARCHIVED
+}
+
+enum GoalRole {
+  OWNER
+  CONTRIBUTOR
+}
+
+enum GoalKind {
+  SHARED
+  INDIVIDUAL
 }

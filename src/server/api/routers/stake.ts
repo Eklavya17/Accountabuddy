@@ -10,7 +10,7 @@ export const stakeRouter = createTRPCRouter({
 	 * Fetches the most recent stake record for the authenticated user.
 	 */
 	getMyStake: protectedProcedure.query(async ({ ctx }) => {
-		const userId = ctx.session!.user!.id;
+		const userId = ctx.session.user.id;
 
 		return ctx.prisma.stake.findFirst({
 			where: { userId },
@@ -30,7 +30,7 @@ export const stakeRouter = createTRPCRouter({
 			}),
 		)
 		.mutation(async ({ ctx, input }) => {
-			const userId = ctx.session!.user!.id;
+			const userId = ctx.session.user.id;
 
 			const stake = await ctx.prisma.stake.findFirst({ where: { userId } });
 

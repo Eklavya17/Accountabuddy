@@ -50,7 +50,7 @@ export const userRouter = createTRPCRouter({
 	 * Returns the authenticated user's profile along with their most recent stake.
 	 */
 	getSelf: protectedProcedure.query(async ({ ctx }) => {
-		const userId = ctx.session!.user!.id;
+		const userId = ctx.session.user.id;
 
 		const user = await ctx.prisma.user.findUnique({
 			where: { id: userId },
@@ -72,7 +72,7 @@ export const userRouter = createTRPCRouter({
 	 * Lists other users for display in the teammate directory, excluding the current user.
 	 */
 	list: protectedProcedure.query(async ({ ctx }) => {
-		const currentId = ctx.session!.user!.id;
+		const currentId = ctx.session.user.id;
 
 		return ctx.prisma.user.findMany({
 			where: {

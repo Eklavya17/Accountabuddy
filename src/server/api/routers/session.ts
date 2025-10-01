@@ -12,7 +12,7 @@ export const workSessionRouter = createTRPCRouter({
 	 * Returns the most recent active session if the user is currently clocked in.
 	 */
 	getActiveSession: protectedProcedure.query(async ({ ctx }) => {
-		const userId = ctx.session!.user!.id;
+		const userId = ctx.session.user.id;
 
 		return ctx.prisma.workSession.findFirst({
 			where: {
@@ -29,7 +29,7 @@ export const workSessionRouter = createTRPCRouter({
 	getSessionHistory: protectedProcedure
 		.input(z.object({ limit: z.number().min(1).max(50).default(10) }).optional())
 		.query(async ({ ctx, input }) => {
-			const userId = ctx.session!.user!.id;
+			const userId = ctx.session.user.id;
 			const limit = input?.limit ?? 10;
 
 			return ctx.prisma.workSession.findMany({
@@ -45,7 +45,7 @@ export const workSessionRouter = createTRPCRouter({
 	clockIn: protectedProcedure
 		.input(z.object({ stakeId: z.string().optional() }).optional())
 		.mutation(async ({ ctx, input }) => {
-			const userId = ctx.session!.user!.id;
+			const userId = ctx.session.user.id;
 
 			const existing = await ctx.prisma.workSession.findFirst({
 				where: {
@@ -78,7 +78,7 @@ export const workSessionRouter = createTRPCRouter({
 	 * Ends the current active session and stamps it with a completion timestamp.
 	 */
 	clockOut: protectedProcedure.mutation(async ({ ctx }) => {
-		const userId = ctx.session!.user!.id;
+		const userId = ctx.session.user.id;
 
 		const active = await ctx.prisma.workSession.findFirst({
 			where: {

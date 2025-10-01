@@ -1,8 +1,9 @@
 import { getServerAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { SessionWithUser } from "@/types/session";
 
 export type Context = {
-	session: Awaited<ReturnType<typeof getServerAuthSession>>;
+	session: SessionWithUser | null;
 	prisma: typeof prisma;
 };
 
